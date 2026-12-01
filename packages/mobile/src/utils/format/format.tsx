@@ -1,7 +1,7 @@
 import { Buffer } from "buffer/";
 import { AGENT_ADDRESS } from "../../config";
 import { Platform } from "react-native";
-import { MultiKeyStoreInfoWithSelected } from "@keplr-wallet/background";
+import { KeyInfo } from "@keplr-wallet/background";
 import { RegisterMode } from "@keplr-wallet/hooks";
 import { CoinPretty, PricePretty } from "@keplr-wallet/unit";
 
@@ -222,14 +222,48 @@ export const numberLocalFormat = (number: string) => {
   return number;
 };
 
+// Keyring projection: wallet names live on KeyInfo.name, and
+// the per-chain names are stored in the vault's insensitive
+// `keyRingMeta.nameByChain` as a JSON string (the shape written by
+// KeyRingStore.changeKeyRingName). Replaces the removed
+// MultiKeyStoreInfoWithSelected projection.
+export const getKeyRingNameByChain = (
+  keyInfo: KeyInfo
+): Record<string, string> => {
+  const keyRingMeta = keyInfo.insensitive?.["keyRingMeta"] as
+    | { nameByChain?: string }
+    | undefined;
+  if (!keyRingMeta?.nameByChain) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(keyRingMeta.nameByChain) as Record<string, string>;
+  } catch {
+    return {};
+  }
+};
+
+const getKeyRingNames = (keyInfo: KeyInfo): string[] => {
+  const names: string[] = [];
+
+  if (keyInfo.name) {
+    names.push(keyInfo.name);
+  }
+
+  names.push(...Object.values(getKeyRingNameByChain(keyInfo)));
+
+  return names.filter(Boolean);
+};
+
 export const getNextDefaultAccountName = (
-  items: MultiKeyStoreInfoWithSelected,
+  items: KeyInfo[],
   prefix = "account"
 ): string => {
   if (items.length === 0) {
     return `${prefix}-1`;
   }
-  const lastName = items[items.length - 1]?.meta?.["name"] || "";
+  const lastName = items[items.length - 1]?.name || "";
   const match = lastName.match(new RegExp(`^${prefix}-(\\d+)$`));
   const lastNum = match ? Number(match[1]) : 0;
   return `${prefix}-${lastNum + 1}`;
@@ -237,19 +271,11 @@ export const getNextDefaultAccountName = (
 
 export const validateWalletName = (
   value: string,
-  multiKeyStoreInfo: MultiKeyStoreInfoWithSelected,
+  keyInfos: KeyInfo[],
   registerConfigMode?: RegisterMode
 ) => {
   const alreadyImportedWalletNames = [
-    ...new Set(
-      multiKeyStoreInfo?.flatMap((item) => {
-        const defaultName = item?.meta?.["name"];
-        const chainNames = item?.meta?.["nameByChain"]
-          ? Object.values(JSON.parse(item?.meta?.["nameByChain"]))
-          : [];
-        return [defaultName, ...chainNames].filter(Boolean);
-      }) ?? []
-    ),
+    ...new Set(keyInfos?.flatMap(getKeyRingNames) ?? []),
   ];
 
   let nameAlreadyExists = false;
@@ -271,14 +297,14 @@ export const validateWalletName = (
 
 export const validateAccountName = (
   value: string,
-  multiKeyStoreInfo: MultiKeyStoreInfoWithSelected,
+  keyInfos: KeyInfo[],
   mode: RegisterMode
 ): string | undefined => {
   const trimmedValue = value.trimStart();
   const isEmpty = trimmedValue === "";
   const { isValid, isValidFormat, containsLetterOrNumber } = validateWalletName(
     trimmedValue,
-    multiKeyStoreInfo,
+    keyInfos,
     mode
   );
 

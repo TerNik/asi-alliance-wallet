@@ -61,7 +61,7 @@ export const TallyVoteInfoView: FunctionComponent<{
       case "noWithVeto":
       case "abstain":
       default:
-        return "background-color-green-250";
+        return "background-color-green-250" as const;
     }
   })();
 
@@ -272,7 +272,7 @@ export const GovernanceDetailsCardBody: FunctionComponent<{
             </View>
             <GovernanceProposalStatusChip status={proposal.proposalStatus} />
           </View>
-          {chainStore.current.govUrl && (
+          {chainStore.current.embedded.govUrl && (
             <SimpleCardView
               heading="View full text of the proposal"
               leadingIconComponent={
@@ -308,7 +308,7 @@ export const GovernanceDetailsCardBody: FunctionComponent<{
                 navigation.navigate("Others", {
                   screen: "WebView",
                   params: {
-                    url: `${chainStore.current.govUrl}${proposalId}`,
+                    url: `${chainStore.current.embedded.govUrl}${proposalId}`,
                   },
                 });
               }}

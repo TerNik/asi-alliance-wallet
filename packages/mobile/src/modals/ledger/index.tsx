@@ -48,12 +48,15 @@ export enum BluetoothMode {
 export const LedgerGranterModal: FunctionComponent<{
   isOpen: boolean;
   close: () => void;
-}> = observer(({ isOpen, close }) => {
+  onSelectDevice?: (deviceId: string) => Promise<void>;
+  probeConnection?: boolean;
+}> = observer(({ isOpen, close, onSelectDevice, probeConnection = true }) => {
   const { ledgerInitStore } = useStore();
 
   const style = useStyle();
 
   const resumed = useRef(false);
+  const pairing = useRef(false);
   const [isBLEAvailable, setIsBLEAvailable] = useState(false);
   const [mainContent, setMainContent] = useState<string>(
     "press and hold two buttons at the same time and enter your pin"
@@ -89,6 +92,7 @@ export const LedgerGranterModal: FunctionComponent<{
   );
 
   useEffect(() => {
+    if (!probeConnection) return;
     // If this modal appears, it's probably because there was a problem with the ledger connection.
     // Ledger transport library for BLE seems to cache the transport internally.
     // But this can be small problem when the ledger connection is failed.
@@ -98,13 +102,14 @@ export const LedgerGranterModal: FunctionComponent<{
         TransportBLE.disconnect(deviceId);
       }
     });
-  }, []);
+  }, [probeConnection]);
 
   useUnmount(() => {
     // When the modal is closed without resuming, abort all the ledger init interactions.
-    if (!resumed.current) {
+    if (!onSelectDevice && !resumed.current) {
       ledgerInitStore.abortAll();
     }
+    pairing.current = false;
 
     setBluetoothMode(BluetoothMode.Ledger);
     setIsPairingText("Waiting for bluetooth signal...");
@@ -250,16 +255,14 @@ export const LedgerGranterModal: FunctionComponent<{
     >
       {isFinding ? (
         <View
-          style={
-            [
-              style.flatten([
-                "justify-center",
-                "items-center",
-                "margin-bottom-24",
-              ]),
-              { height: 52 },
-            ] as ViewStyle
-          }
+          style={[
+            style.flatten([
+              "justify-center",
+              "items-center",
+              "margin-bottom-24",
+            ]) as ViewStyle,
+            { height: 52 },
+          ]}
         >
           <Image
             source={decideLedgerImage(bluetoothMode)}
@@ -274,12 +277,10 @@ export const LedgerGranterModal: FunctionComponent<{
           />
 
           <View
-            style={
-              [
-                style.flatten(["flex-row", "margin-left-4"]),
-                { width: 290 },
-              ] as ViewStyle
-            }
+            style={[
+              style.flatten(["flex-row", "margin-left-4"]) as ViewStyle,
+              { width: 290 },
+            ]}
           >
             {BluetoothMode.Ledger == bluetoothMode ||
             BluetoothMode.Pairing == bluetoothMode ? (
@@ -296,12 +297,10 @@ export const LedgerGranterModal: FunctionComponent<{
                   autoPlay
                   speed={2}
                   loop={true}
-                  style={
-                    [
-                      style.flatten(["height-44"]),
-                      { marginLeft: Platform.OS === "android" ? 37 : 24.5 },
-                    ] as ViewStyle
-                  }
+                  style={[
+                    style.flatten(["height-44"]) as ViewStyle,
+                    { marginLeft: Platform.OS === "android" ? 37 : 24.5 },
+                  ]}
                 />
               </React.Fragment>
             ) : (
@@ -405,11 +404,24 @@ export const LedgerGranterModal: FunctionComponent<{
                   key={device.id}
                   deviceId={device.id}
                   name={device.name}
+                  probeConnection={probeConnection}
                   setMainContent={setMainContent}
                   setBluetoothMode={setBluetoothMode}
                   setIsPairingText={setIsPairingText}
                   setIsPaired={setIsPaired}
+                  onBeginPairing={() => {
+                    if (pairing.current) return false;
+                    pairing.current = true;
+                    return true;
+                  }}
+                  onPairingFailed={() => {
+                    pairing.current = false;
+                  }}
                   onCanResume={async () => {
+                    if (onSelectDevice) {
+                      await onSelectDevice(device.id);
+                      return;
+                    }
                     resumed.current = true;
                     await ledgerInitStore.resumeAll(device.id);
                   }}

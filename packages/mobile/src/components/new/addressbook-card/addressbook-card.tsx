@@ -1,6 +1,12 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { CardModal } from "modals/card";
-import { InteractionManager, Text, View, ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  InteractionManager,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { TabBarView } from "components/new/tab-bar/tab-bar";
 import { RectButton } from "components/rect-button";
@@ -13,8 +19,11 @@ import { observer } from "mobx-react-lite";
 import { SkeletonRow } from "./skeleton-row";
 import { YourWalletsTab } from "./your-wallets-tab";
 import { BlurBackground } from "components/new/blur-background/blur-background";
-import { ListAccountsMsg } from "@keplr-wallet/background";
-import { BACKGROUND_PORT } from "@keplr-wallet/router";
+import {
+  makeYourWalletsAddressSnapshot,
+  syncYourWalletsAddresses,
+  YourWalletsAddressRows,
+} from "./your-wallets-address-sync";
 import { RNMessageRequesterInternal } from "../../../router";
 
 interface IndexedItem<T> {
@@ -50,38 +59,53 @@ export const AddressBookCardModel: FunctionComponent<{
     const chainId = chainStore.current.chainId;
     const account = accountStore.getAccount(chainId);
 
-    const otherWallets = keyRingStore.multiKeyStoreInfo.filter(
-      (k) => !k.selected
-    );
+    // Keyring projection: the listed wallets are the
+    // `keyInfos` minus the selected vault, identified by `KeyInfo.id`.
+    const otherWallets = keyRingStore.keyInfos.filter((k) => !k.isSelected);
+    const listedWalletIds = otherWallets.map((k) => k.id).join(",");
 
-    const [walletAddresses, setWalletAddresses] = useState<string[]>([]);
+    // Addresses are keyed by vaultId (never by position): see
+    // ./your-wallets-address-sync for the chain-scoped read + staleness guards.
+    const [walletRowsById, setWalletRowsById] =
+      useState<YourWalletsAddressRows>({});
     const [isLoadingWallets, setIsLoadingWallets] = useState(false);
 
     useEffect(() => {
       if (!onSelectRecipient || !isOpen) return;
+      const snapshot = makeYourWalletsAddressSnapshot(
+        chainId,
+        keyRingStore.keyInfos
+      );
+      if (snapshot.vaultIds.length === 0) {
+        return;
+      }
+      let discarded = false;
       setIsLoadingWallets(true);
       const task = InteractionManager.runAfterInteractions(async () => {
         try {
           const requester = new RNMessageRequesterInternal();
-          const accounts = await requester.sendMessage(
-            BACKGROUND_PORT,
-            new ListAccountsMsg()
+          const rows = await syncYourWalletsAddresses(requester, snapshot, () =>
+            discarded
+              ? undefined
+              : {
+                  chainId: chainStore.current.chainId,
+                  keyInfos: keyRingStore.keyInfos,
+                }
           );
-          const selectedIndex = keyRingStore.multiKeyStoreInfo.findIndex(
-            (k) => k.selected
-          );
-          setWalletAddresses(
-            accounts
-              .map((a) => a.bech32Address)
-              .filter((_, i) => i !== selectedIndex)
-          );
-        } catch {
+          if (rows) {
+            setWalletRowsById(rows);
+          }
         } finally {
-          setIsLoadingWallets(false);
+          if (!discarded) {
+            setIsLoadingWallets(false);
+          }
         }
       });
-      return () => task.cancel();
-    }, [isOpen]);
+      return () => {
+        discarded = true;
+        task.cancel();
+      };
+    }, [isOpen, chainId, listedWalletIds, chainStore, keyRingStore]);
 
     const [filterAddressBook, setFilterAddressBook] = useState<
       IndexedItem<AddressBookData>[]
@@ -170,14 +194,12 @@ export const AddressBookCardModel: FunctionComponent<{
                       key={data.index.toString()}
                       borderRadius={12}
                       blurIntensity={0}
-                      containerStyle={
-                        [
-                          style.flatten([
-                            "margin-bottom-4",
-                            "background-color-gray-5",
-                          ]),
-                        ] as ViewStyle
-                      }
+                      containerStyle={StyleSheet.flatten<ViewStyle>([
+                        style.flatten([
+                          "margin-bottom-4",
+                          "background-color-gray-5",
+                        ]),
+                      ])}
                     >
                       <RectButton
                         onPress={() => {
@@ -265,7 +287,7 @@ export const AddressBookCardModel: FunctionComponent<{
         {showTabs && activeTab === "Your Wallets" && onSelectRecipient && (
           <YourWalletsTab
             isLoadingWallets={isLoadingWallets}
-            walletAddresses={walletAddresses}
+            walletRowsById={walletRowsById}
             onSelectRecipient={onSelectRecipient}
             close={close}
           />

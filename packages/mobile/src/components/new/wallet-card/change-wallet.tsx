@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from "react";
 import { CardModal } from "modals/card";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { RectButton } from "components/rect-button";
 import { TouchableOpacity } from "react-native-gesture-handler";
@@ -8,24 +8,30 @@ import { CheckIcon } from "components/new/icon/check";
 import { EditIcon } from "components/new/icon/edit";
 import { Button } from "components/button";
 import { useStore } from "stores/index";
-import {
-  MultiKeyStoreInfoElem,
-  MultiKeyStoreInfoWithSelectedElem,
-} from "@keplr-wallet/background";
-import { KeyRingStore } from "@keplr-wallet/stores";
+import { KeyInfo } from "@keplr-wallet/background";
+import { KeyRingStore } from "@keplr-wallet/stores-core";
 import { BlurBackground } from "../blur-background/blur-background";
 import { Bech32Address } from "@keplr-wallet/cosmos";
 import { SimpleGoogleIcon } from "../icon/simple-google";
 import { SimpleAppleIcon } from "../icon/simple-apple";
+
+// Keyring projection: the creation meta (name / nameByChain / social flags) is
+// published on `keyInfo.insensitive["keyRingMeta"]`; `KeyInfo` is the only
+// keyring projection this component reads.
+const getKeyRingMeta = (keyInfo: KeyInfo): Record<string, string> => {
+  const meta = keyInfo.insensitive?.["keyRingMeta"];
+  if (meta && typeof meta === "object") {
+    return meta as Record<string, string>;
+  }
+  return {};
+};
 
 export const ChangeWalletCardModel: FunctionComponent<{
   isOpen: boolean;
   close: () => void;
   title: string;
   keyRingStore: KeyRingStore;
-  onChangeAccount: (
-    keyStore: MultiKeyStoreInfoWithSelectedElem
-  ) => Promise<void>;
+  onChangeAccount: (keyInfo: KeyInfo) => Promise<void>;
   onEditAccount?: () => void;
   onAddNewWallet?: () => void;
 }> = ({
@@ -60,8 +66,8 @@ export const ChangeWalletCardModel: FunctionComponent<{
     borderColor: "#a1a3a3",
   } as ViewStyle;
 
-  const getKeyStoreTypeLabel = (keyStore: MultiKeyStoreInfoElem) => {
-    switch (keyStore.type) {
+  const getKeyStoreTypeLabel = (keyInfo: KeyInfo) => {
+    switch (keyInfo.type) {
       case "ledger":
         return (
           <View
@@ -79,38 +85,31 @@ export const ChangeWalletCardModel: FunctionComponent<{
             }
           >
             <Text
-              style={
-                [
-                  style.flatten([
-                    "font-medium",
-                    "color-dark",
-                    "margin-x-4",
-                    "margin-y-1",
-                    "text-center",
-                  ]),
-                  { fontSize: 10, textTransform: "uppercase" },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<TextStyle>([
+                style.flatten([
+                  "font-medium",
+                  "color-dark",
+                  "margin-x-4",
+                  "margin-y-1",
+                  "text-center",
+                ]),
+                { fontSize: 10, textTransform: "uppercase" },
+              ])}
             >
               ledger
             </Text>
           </View>
         );
 
-      case "privateKey":
-        if (
-          keyStore.meta?.["email"] &&
-          keyStore.meta?.["socialType"] === "apple"
-        ) {
+      case "privateKey": {
+        const meta = getKeyRingMeta(keyInfo);
+        if (meta?.["email"] && meta?.["socialType"] === "apple") {
           return (
             <View style={socialIconStyle}>
               <SimpleAppleIcon />
             </View>
           );
-        } else if (
-          keyStore.meta?.["email"] &&
-          keyStore.meta?.["socialType"] === "google"
-        ) {
+        } else if (meta?.["email"] && meta?.["socialType"] === "google") {
           return (
             <View style={socialIconStyle}>
               <SimpleGoogleIcon />
@@ -118,30 +117,29 @@ export const ChangeWalletCardModel: FunctionComponent<{
           );
         }
         return;
+      }
     }
   };
 
   return (
     <CardModal isOpen={isOpen} title={title} close={() => close()}>
-      {keyRingStore.multiKeyStoreInfo.map((keyStore, i) => {
+      {keyRingStore.keyInfos.map((keyInfo, i) => {
         return (
           <BlurBackground
             key={i.toString()}
             borderRadius={12}
             backgroundBlur={false}
-            containerStyle={
-              [
-                style.flatten(["margin-bottom-6", "background-color-gray-5"]),
-                keyStore.selected ? { backgroundColor: "#e0fedd" } : null,
-              ] as ViewStyle
-            }
+            containerStyle={StyleSheet.flatten<ViewStyle>([
+              style.flatten(["margin-bottom-6", "background-color-gray-5"]),
+              keyInfo.isSelected ? { backgroundColor: "#e0fedd" } : null,
+            ])}
           >
             <RectButton
               onPress={async () => {
-                if (!keyStore?.selected) {
+                if (!keyInfo.isSelected) {
                   close();
 
-                  await onChangeAccount(keyStore);
+                  await onChangeAccount(keyInfo);
                   analyticsStore.logEvent("select_account_click", {
                     pageName: "Home",
                   });
@@ -171,30 +169,27 @@ export const ChangeWalletCardModel: FunctionComponent<{
                 >
                   <Text
                     numberOfLines={1}
-                    style={
-                      [
-                        style.flatten([
-                          keyStore?.selected ? "h7" : "body3",
-                          "color-dark",
-                          "flex-shrink-1",
-                        ]),
-                      ] as ViewStyle
-                    }
+                    style={StyleSheet.flatten<TextStyle>([
+                      style.flatten([
+                        keyInfo.isSelected ? "h7" : "body3",
+                        "color-dark",
+                        "flex-shrink-1",
+                      ]),
+                    ])}
                   >
                     {(() => {
-                      const nameByChain = keyStore.meta?.["nameByChain"]
-                        ? JSON.parse(keyStore.meta["nameByChain"])
+                      const meta = getKeyRingMeta(keyInfo);
+                      const nameByChain = meta["nameByChain"]
+                        ? JSON.parse(meta["nameByChain"])
                         : {};
                       return (
-                        nameByChain[chainId] ||
-                        keyStore.meta?.["name"] ||
-                        "Fetch Account"
+                        nameByChain[chainId] || keyInfo.name || "Fetch Account"
                       );
                     })()}
                   </Text>
-                  {getKeyStoreTypeLabel(keyStore)}
+                  {getKeyStoreTypeLabel(keyInfo)}
                 </View>
-                {keyStore.selected ? (
+                {keyInfo.isSelected ? (
                   <Text
                     style={
                       style.flatten([
@@ -221,7 +216,7 @@ export const ChangeWalletCardModel: FunctionComponent<{
                   ]) as ViewStyle
                 }
               >
-                {keyStore.selected ? (
+                {keyInfo.isSelected ? (
                   <React.Fragment>
                     <CheckIcon size={16} />
                     {onEditAccount ? (

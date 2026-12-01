@@ -4,32 +4,34 @@ import {
   EthereumEndpoint,
 } from "../config";
 import {
-  KeyRingStore,
-  InteractionStore,
   QueriesStore,
   CoinGeckoPriceStore,
   AccountStore,
-  SignInteractionStore,
-  TokensStore,
   CosmosQueries,
   CosmwasmQueries,
   SecretQueries,
   CosmosAccount,
   CosmwasmAccount,
   SecretAccount,
-  LedgerInitStore,
-  IBCCurrencyRegsitrar,
-  PermissionStore,
-  ChainSuggestStore,
-  ObservableQueryBase,
+  ObservableQuery,
   DeferInitialQueryController,
   ActivityStore,
   ProposalStore,
   TokenGraphStore,
 } from "@keplr-wallet/stores";
+import {
+  ChainSuggestStore,
+  InteractionStore,
+  KeyRingStore,
+  LedgerInitStore,
+  PermissionManagerStore,
+  PermissionStore,
+  SignInteractionStore,
+  TokensStore,
+} from "@keplr-wallet/stores-core";
+import { IBCCurrencyRegistrarInner } from "@keplr-wallet/stores-ibc";
 import { AsyncKVStore } from "../common";
 import { APP_PORT } from "@keplr-wallet/router";
-import { ChainInfoWithCoreTypes } from "@keplr-wallet/background";
 import { RNEnv, RNRouterUI, RNMessageRequesterInternal } from "../router";
 import { ChainStore } from "./chain";
 import EventEmitter from "eventemitter3";
@@ -43,7 +45,7 @@ import { Amplitude } from "@amplitude/react-native";
 import { ChainIdHelper } from "@keplr-wallet/cosmos";
 import {
   AxelarEVMBridgeCurrencyRegistrar,
-  GravityBridgeCurrencyRegsitrar,
+  GravityBridgeCurrencyRegistrar,
   KeplrETCQueries,
 } from "@keplr-wallet/stores-etc";
 
@@ -68,11 +70,11 @@ export class RootStore {
     [CosmosAccount, CosmwasmAccount, SecretAccount]
   >;
   public readonly priceStore: CoinGeckoPriceStore;
-  public readonly tokensStore: TokensStore<ChainInfoWithCoreTypes>;
+  public readonly tokensStore: TokensStore;
 
-  protected readonly ibcCurrencyRegistrar: IBCCurrencyRegsitrar<ChainInfoWithCoreTypes>;
-  protected readonly gravityBridgeCurrencyRegistrar: GravityBridgeCurrencyRegsitrar<ChainInfoWithCoreTypes>;
-  protected readonly axelarEVMBridgeCurrencyRegistrar: AxelarEVMBridgeCurrencyRegistrar<ChainInfoWithCoreTypes>;
+  protected readonly ibcCurrencyRegistrar: IBCCurrencyRegistrarInner;
+  protected readonly gravityBridgeCurrencyRegistrar: GravityBridgeCurrencyRegistrar;
+  protected readonly axelarEVMBridgeCurrencyRegistrar: AxelarEVMBridgeCurrencyRegistrar;
 
   public readonly keychainStore: KeychainStore;
   public readonly walletConnectStore: WalletConnectStore;
@@ -113,6 +115,8 @@ export class RootStore {
     const router = new RNRouterUI(RNEnv.produceEnv);
 
     const eventEmitter = new EventEmitter();
+    const getKeplr = async () =>
+      new Keplr("0.12.12", "core", new RNMessageRequesterInternal());
     this.proposalStore = new ProposalStore();
 
     // Order is important.
@@ -122,6 +126,7 @@ export class RootStore {
     );
     this.permissionStore = new PermissionStore(
       this.interactionStore,
+      new PermissionManagerStore(new RNMessageRequesterInternal()),
       new RNMessageRequesterInternal()
     );
     this.ledgerInitStore = new LedgerInitStore(
@@ -134,14 +139,14 @@ export class RootStore {
       CommunityChainInfoRepo
     );
 
-    ObservableQueryBase.experimentalDeferInitialQueryController =
+    ObservableQuery.experimentalDeferInitialQueryController =
       new DeferInitialQueryController();
 
     this.chainStore = new ChainStore(
       new AsyncKVStore("store_chain_config"),
       EmbedChainInfos,
       new RNMessageRequesterInternal(),
-      ObservableQueryBase.experimentalDeferInitialQueryController
+      ObservableQuery.experimentalDeferInitialQueryController
     );
 
     this.keyRingStore = new KeyRingStore(
@@ -150,10 +155,7 @@ export class RootStore {
           eventEmitter.emit(type);
         },
       },
-      "pbkdf2",
-      this.chainStore,
-      new RNMessageRequesterInternal(),
-      this.interactionStore
+      new RNMessageRequesterInternal()
     );
 
     this.queriesStore = new QueriesStore(
@@ -165,16 +167,16 @@ export class RootStore {
       // https://github.com/chainapsis/keplr-wallet/issues/318
       new AsyncKVStore("store_queries_fix3"),
       this.chainStore,
+      {},
       CosmosQueries.use(),
       CosmwasmQueries.use(),
-      SecretQueries.use({
-        apiGetter: async () => {
-          // TOOD: Set version for Keplr API
-          return new Keplr("0.12.12", "core", new RNMessageRequesterInternal());
-        },
-      }),
+      SecretQueries.use({ apiGetter: getKeplr }),
       KeplrETCQueries.use({
         ethereumURL: EthereumEndpoint,
+        skipTokenInfoBaseURL: "",
+        skipTokenInfoAPIURI: "",
+        txCodecBaseURL: "",
+        topupBaseURL: "",
       })
     );
 
@@ -202,18 +204,12 @@ export class RootStore {
       this.activityStore,
       this.tokenGraphStore,
       this.accountBaseStore,
+      getKeplr,
       () => {
         return {
           suggestChain: false,
           autoInit: true,
-          getKeplr: async () => {
-            // TOOD: Set version for Keplr API
-            return new Keplr(
-              "0.12.12",
-              "core",
-              new RNMessageRequesterInternal()
-            );
-          },
+          getKeplr,
         };
       },
       CosmosAccount.use({
@@ -641,29 +637,32 @@ export class RootStore {
           eventEmitter.addListener(type, fn);
         },
       },
-      this.chainStore,
       new RNMessageRequesterInternal(),
+      this.chainStore,
+      this.accountStore,
+      this.keyRingStore,
       this.interactionStore
     );
 
-    this.ibcCurrencyRegistrar =
-      new IBCCurrencyRegsitrar<ChainInfoWithCoreTypes>(
-        new AsyncKVStore("store_test_ibc_currency_registrar"),
-        24 * 3600 * 1000,
-        this.chainStore,
-        this.accountStore,
-        this.queriesStore,
-        this.queriesStore
-      );
+    this.ibcCurrencyRegistrar = new IBCCurrencyRegistrarInner(
+      new AsyncKVStore("store_test_ibc_currency_registrar"),
+      24 * 3600 * 1000,
+      60 * 60 * 1000,
+      this.chainStore,
+      this.accountStore,
+      this.queriesStore
+    );
 
-    this.gravityBridgeCurrencyRegistrar = new GravityBridgeCurrencyRegsitrar(
+    this.gravityBridgeCurrencyRegistrar = new GravityBridgeCurrencyRegistrar(
       new AsyncKVStore("store_gravity_bridge_currency_registrar"),
+      24 * 3600 * 1000,
       this.chainStore,
       this.queriesStore
     );
     this.axelarEVMBridgeCurrencyRegistrar =
-      new AxelarEVMBridgeCurrencyRegistrar<ChainInfoWithCoreTypes>(
+      new AxelarEVMBridgeCurrencyRegistrar(
         new AsyncKVStore("store_axelar_evm_bridge_currency_registrar"),
+        24 * 3600 * 1000,
         this.chainStore,
         this.queriesStore,
         "ethereum"
@@ -729,6 +728,10 @@ export class RootStore {
         },
       }
     );
+  }
+
+  dispose(): void {
+    this.chainStore.dispose();
   }
 }
 

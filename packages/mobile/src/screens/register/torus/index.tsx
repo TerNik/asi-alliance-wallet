@@ -56,12 +56,14 @@ const network = isEnvDevelopment
   ? WEB3AUTH_NETWORK.TESTNET
   : WEB3AUTH_NETWORK.CYAN;
 
-const web3auth = new Web3Auth(WebBrowser, SecureStore, {
-  clientId: AuthApiKey,
-  redirectUrl: resolvedRedirectUrl,
-  network,
-  privateKeyProvider,
-});
+const web3auth = AuthApiKey
+  ? new Web3Auth(WebBrowser, SecureStore, {
+      clientId: AuthApiKey,
+      redirectUrl: resolvedRedirectUrl,
+      network,
+      privateKeyProvider,
+    })
+  : undefined;
 
 interface FormData {
   name: string;
@@ -82,7 +84,7 @@ const useWeb3AuthSignIn = (
   const login = async () => {
     try {
       loadingScreen.setIsLoading(true);
-      if (!web3auth.ready) {
+      if (!web3auth?.ready) {
         console.error("Web3auth not initialized");
         return;
       }
@@ -111,6 +113,10 @@ const useWeb3AuthSignIn = (
 
   useEffect(() => {
     const init = async () => {
+      if (!web3auth) {
+        navigation.goBack();
+        return;
+      }
       await web3auth.init();
 
       if (web3auth.connected) {
@@ -146,7 +152,7 @@ const useWeb3AuthSignIn = (
 };
 
 const logoutWeb3Auth = async () => {
-  if (!web3auth.ready) {
+  if (!web3auth?.ready) {
     console.log("Web3auth not initialized");
     return;
   }

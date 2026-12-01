@@ -26,15 +26,14 @@ export const FeeInSign: FunctionComponent<{
 
   const preferNoSetFee = signOptions?.preferNoSetFee ?? false;
 
+  const chain = chainStore.getChain(feeConfig.chainId);
+  const stakeCurrency = chain.stakeCurrency;
   const fee =
     feeConfig.fee ??
-    new CoinPretty(
-      chainStore.getChain(feeConfig.chainId).stakeCurrency,
-      new Dec("0")
-    );
-  const price = priceStore.calculatePrice(fee);
+    (stakeCurrency ? new CoinPretty(stakeCurrency, new Dec("0")) : undefined);
+  const price = fee ? priceStore.calculatePrice(fee) : undefined;
 
-  const isEvm = chainStore.current.features?.includes("evm") ?? false;
+  const isEvm = chain.features?.includes("evm") ?? false;
 
   // If the signing request is from internal and the "preferNoSetFee" option is set,
   // prevent the user to edit the fee.
@@ -59,28 +58,22 @@ export const FeeInSign: FunctionComponent<{
               Transaction fee:
             </Text>
             <View
-              style={
-                [
-                  style.flatten([
-                    "flex-row",
-                    "items-center",
-                    "flex-1",
-                    "justify-end",
-                  ]),
-                ] as ViewStyle
-              }
+              style={style.flatten([
+                "flex-row",
+                "items-center",
+                "flex-1",
+                "justify-end",
+              ])}
             >
               <Text
                 numberOfLines={1}
                 style={
-                  [
-                    style.flatten([
-                      "body3",
-                      "color-dark",
-                      "margin-x-6",
-                      "flex-shrink-1",
-                    ]),
-                  ] as ViewStyle
+                  style.flatten([
+                    "body3",
+                    "color-dark",
+                    "margin-x-6",
+                    "flex-shrink-1",
+                  ]) as ViewStyle
                 }
               >
                 {feeConfig
@@ -144,7 +137,7 @@ export const FeeInSign: FunctionComponent<{
             }
           >
             <Text style={style.flatten(["body3", "color-dark"]) as ViewStyle}>
-              {fee.trim(true).toMetricPrefix(isEvm).toString()}
+              {fee?.trim(true).toMetricPrefix(isEvm).toString() ?? "—"}
             </Text>
             {price ? (
               <Text

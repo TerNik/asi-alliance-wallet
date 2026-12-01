@@ -5,14 +5,14 @@ import { useStyle } from "styles/index";
 import { InputCardView } from "components/new/card-view/input-card";
 import { Button } from "components/button";
 import { KeyboardSpacerView } from "components/keyboard";
-import { MultiKeyStoreInfoWithSelectedElem } from "@keplr-wallet/background";
+import { KeyInfo } from "@keplr-wallet/background";
 import { Text, View, ViewStyle } from "react-native";
 import {
   NavigationProp,
   ParamListBase,
   useNavigation,
 } from "@react-navigation/native";
-import { validateWalletName } from "utils/format/format";
+import { getKeyRingNameByChain, validateWalletName } from "utils/format/format";
 
 export const RenameWalletScreen: FunctionComponent = () => {
   const { keyRingStore, accountStore, chainStore } = useStore();
@@ -27,20 +27,19 @@ export const RenameWalletScreen: FunctionComponent = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [accountNameValidationError, setAccountNameValidationError] =
     useState(false);
-  const [selectedKeyStore, setSelectedKeyStore] =
-    useState<MultiKeyStoreInfoWithSelectedElem>();
+  const [selectedKeyInfo, setSelectedKeyInfo] = useState<KeyInfo>();
 
   const account = accountStore.getAccount(chainId);
-  const waitingNameData = keyRingStore.waitingNameData?.data;
-  const isReadOnly =
-    waitingNameData !== undefined && !waitingNameData?.editable;
+  // The removed `waitingNameData` (a dapp-driven pending rename request) has no
+  // KeyRingStore surface, so this screen is always editable.
+  const isReadOnly = false;
 
   useEffect(() => {
-    const selected = keyRingStore.multiKeyStoreInfo.find(
-      (keyStore) => keyStore.selected
+    const selected = keyRingStore.keyInfos.find(
+      (keyInfo) => keyInfo.isSelected
     );
     if (selected) {
-      setSelectedKeyStore(selected);
+      setSelectedKeyInfo(selected);
     }
   }, []);
 
@@ -49,28 +48,21 @@ export const RenameWalletScreen: FunctionComponent = () => {
 
     setIsLoading(true);
     try {
-      const selectedIndex = keyRingStore.multiKeyStoreInfo.findIndex(
-        (keyStore) => keyStore === selectedKeyStore
-      );
-
-      if (selectedIndex < 0) return;
-
-      const existingNameByChain = selectedKeyStore?.meta?.["nameByChain"]
-        ? JSON.parse(selectedKeyStore.meta["nameByChain"])
-        : {};
+      if (!selectedKeyInfo) return;
 
       const updatedNameByChain = {
-        ...existingNameByChain,
+        ...getKeyRingNameByChain(selectedKeyInfo),
         [chainId]: newName.trim(),
       };
 
-      keyRingStore.updateNameKeyRing(
-        selectedIndex,
-        selectedKeyStore?.meta?.["name"] || "",
+      // Current API: name + per-chain names are committed in one command.
+      await keyRingStore.changeKeyRingName(
+        selectedKeyInfo.id,
+        selectedKeyInfo.name || "",
         updatedNameByChain
       );
 
-      setSelectedKeyStore(undefined);
+      setSelectedKeyInfo(undefined);
       setNewName("");
       navigation.goBack();
     } catch (e) {
@@ -112,7 +104,7 @@ export const RenameWalletScreen: FunctionComponent = () => {
 
             const isEmpty = trimmedValue === "";
             const { isValid, isValidFormat, containsLetterOrNumber } =
-              validateWalletName(trimmedValue, keyRingStore.multiKeyStoreInfo);
+              validateWalletName(trimmedValue, keyRingStore.keyInfos);
 
             if (!isValid || isEmpty) {
               setErrorMessage(

@@ -121,7 +121,7 @@ export const SettingChainListScreen: FunctionComponent = observer(() => {
             isLast: index === chainStore.chainInfosWithUIConfig.length - 1,
             chainId: chainInfoUI.chainInfo.chainId,
             chainName: chainInfoUI.chainInfo.chainName,
-            chainSymbolImageUrl: chainInfoUI.chainInfo.raw.chainSymbolImageUrl,
+            chainSymbolImageUrl: chainInfoUI.chainInfo.embedded.chainSymbolImageUrl,
             disabled: chainInfoUI.disabled,
           };
         })}
@@ -139,7 +139,7 @@ export const SettingChainListScreen: FunctionComponent = observer(() => {
               chainId={chainInfoUI.chainInfo.chainId}
               chainName={chainInfoUI.chainInfo.chainName}
               chainSymbolImageUrl={
-                chainInfoUI.chainInfo.raw.chainSymbolImageUrl
+                chainInfoUI.chainInfo.embedded.chainSymbolImageUrl
               }
               disabled={chainInfoUI.disabled}
             />

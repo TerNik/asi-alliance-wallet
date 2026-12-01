@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { RectButton } from "components/rect-button";
@@ -7,11 +7,24 @@ import { useStore } from "stores/index";
 import { Bech32Address } from "@keplr-wallet/cosmos";
 import { observer } from "mobx-react-lite";
 import { SkeletonRow } from "./skeleton-row";
-import { MultiKeyStoreInfoElem } from "@keplr-wallet/background";
+import { KeyInfo } from "@keplr-wallet/background";
 import { SimpleAppleIcon } from "../icon/simple-apple";
 import { SimpleGoogleIcon } from "../icon/simple-google";
+import { YourWalletsAddressRows } from "./your-wallets-address-sync";
 
-const getOptionIcon = (keyStore: MultiKeyStoreInfoElem, style: any) => {
+// Keyring projection (precedent in
+// components/new/wallet-card/change-wallet.tsx): creation meta
+// (name / nameByChain / social flags) lives on
+// `keyInfo.insensitive["keyRingMeta"]`.
+const getKeyRingMeta = (keyInfo: KeyInfo): Record<string, string> => {
+  const meta = keyInfo.insensitive?.["keyRingMeta"];
+  if (meta && typeof meta === "object") {
+    return meta as Record<string, string>;
+  }
+  return {};
+};
+
+const getOptionIcon = (keyInfo: KeyInfo, style: any) => {
   const socialIconStyle = {
     ...style.flatten([
       "border-width-1",
@@ -25,7 +38,7 @@ const getOptionIcon = (keyStore: MultiKeyStoreInfoElem, style: any) => {
     borderColor: "#a1a3a3",
   } as ViewStyle;
 
-  if (keyStore.type === "ledger") {
+  if (keyInfo.type === "ledger") {
     return (
       <View
         style={
@@ -42,18 +55,16 @@ const getOptionIcon = (keyStore: MultiKeyStoreInfoElem, style: any) => {
         }
       >
         <Text
-          style={
-            [
-              style.flatten([
-                "font-medium",
-                "color-dark",
-                "margin-x-4",
-                "margin-y-1",
-                "text-center",
-              ]),
-              { fontSize: 10, textTransform: "uppercase" },
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten([
+              "font-medium",
+              "color-dark",
+              "margin-x-4",
+              "margin-y-1",
+              "text-center",
+            ]),
+            { fontSize: 10, textTransform: "uppercase" },
+          ])}
         >
           ledger
         </Text>
@@ -61,18 +72,16 @@ const getOptionIcon = (keyStore: MultiKeyStoreInfoElem, style: any) => {
     );
   }
 
-  if (keyStore.type === "privateKey") {
-    if (keyStore.meta?.["email"] && keyStore.meta?.["socialType"] === "apple") {
+  if (keyInfo.type === "privateKey") {
+    const meta = getKeyRingMeta(keyInfo);
+    if (meta["email"] && meta["socialType"] === "apple") {
       return (
         <View style={socialIconStyle}>
           <SimpleAppleIcon />
         </View>
       );
     }
-    if (
-      keyStore.meta?.["email"] &&
-      keyStore.meta?.["socialType"] === "google"
-    ) {
+    if (meta["email"] && meta["socialType"] === "google") {
       return (
         <View style={socialIconStyle}>
           <SimpleGoogleIcon />
@@ -86,18 +95,18 @@ const getOptionIcon = (keyStore: MultiKeyStoreInfoElem, style: any) => {
 
 export const YourWalletsTab: FunctionComponent<{
   isLoadingWallets: boolean;
-  walletAddresses: string[];
+  walletRowsById: YourWalletsAddressRows;
   onSelectRecipient: (address: string) => void;
   close: () => void;
 }> = observer(
-  ({ isLoadingWallets, walletAddresses, onSelectRecipient, close }) => {
+  ({ isLoadingWallets, walletRowsById, onSelectRecipient, close }) => {
     const style = useStyle();
     const { chainStore, keyRingStore } = useStore();
     const chainId = chainStore.current.chainId;
 
-    const otherWallets = keyRingStore.multiKeyStoreInfo.filter(
-      (k) => !k.selected
-    );
+    // Projection: wallets are listed from `keyInfos` (minus the
+    // selected vault) and keyed by `keyInfo.id` (= vaultId), never by index.
+    const otherWallets = keyRingStore.keyInfos.filter((k) => !k.isSelected);
 
     if (isLoadingWallets) {
       return (
@@ -111,27 +120,27 @@ export const YourWalletsTab: FunctionComponent<{
 
     return (
       <View>
-        {otherWallets.map((keyStore, i) => {
-          const nameByChain = keyStore.meta?.["nameByChain"]
-            ? JSON.parse(keyStore.meta["nameByChain"])
+        {otherWallets.map((keyInfo) => {
+          const meta = getKeyRingMeta(keyInfo);
+          const nameByChain = meta["nameByChain"]
+            ? JSON.parse(meta["nameByChain"])
             : {};
           const accountName =
-            nameByChain?.[chainId] ||
-            keyStore.meta?.["name"] ||
-            "Fetch Account";
-          const address = walletAddresses[i];
-          const optionIcon = getOptionIcon(keyStore, style);
+            nameByChain?.[chainId] || keyInfo.name || "Fetch Account";
+          // Identity binding: the address shown here is the one produced for
+          // this exact vaultId on this chain (./your-wallets-address-sync).
+          const row = walletRowsById[keyInfo.id];
+          const address = row?.state === "ready" ? row.address : undefined;
+          const optionIcon = getOptionIcon(keyInfo, style);
 
           return (
             <BlurBackground
-              key={i.toString()}
+              key={keyInfo.id}
               borderRadius={12}
               blurIntensity={0}
-              containerStyle={
-                [
-                  style.flatten(["margin-bottom-4", "background-color-gray-5"]),
-                ] as ViewStyle
-              }
+              containerStyle={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["margin-bottom-4", "background-color-gray-5"]),
+              ])}
             >
               <RectButton
                 onPress={() => {
@@ -174,14 +183,18 @@ export const YourWalletsTab: FunctionComponent<{
                     {Bech32Address.shortenAddress(address, 32)}
                   </Text>
                 ) : (
-                  <View
-                    style={{
-                      height: 14,
-                      width: 100,
-                      borderRadius: 4,
-                      backgroundColor: "#E0E0E0",
-                    }}
-                  />
+                  <Text
+                    style={
+                      style.flatten([
+                        "text-caption2",
+                        "color-gray-300",
+                      ]) as ViewStyle
+                    }
+                  >
+                    {row?.state === "error"
+                      ? "Address unavailable"
+                      : "Loading address..."}
+                  </Text>
                 )}
               </RectButton>
             </BlurBackground>

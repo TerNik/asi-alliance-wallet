@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "build",
+    "rootDir": "src",
+    "skipLibCheck": true,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "files": ["src/injected/index.ts"],
+  "include": []
+}

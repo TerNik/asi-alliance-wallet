@@ -11,7 +11,7 @@ import {
 import { DenomHelper } from "@keplr-wallet/common";
 import { AsyncKVStore } from "../../common";
 import { useStore } from "stores/index";
-import { Text, View, ViewStyle } from "react-native";
+import { Text, TextStyle, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { Button } from "components/button";
 import {
@@ -34,6 +34,7 @@ import { txnTypeKey, txType } from "components/new/txn-status.tsx";
 import { TransactionFeeModel } from "components/new/fee-modal/transection-fee-modal";
 import { GearIcon } from "components/new/icon/gear-icon";
 import { IconButton } from "components/new/button/icon";
+import { useIntl } from "react-intl";
 import {
   formatBalance,
   formatFiatBalance,
@@ -47,6 +48,33 @@ interface SendConfigs {
   feeConfig: FeeConfig;
   recipientConfig: RecipientConfig;
 }
+
+// Self-send recipient guard. EVM chains compare the hex address; cosmos
+// chains compare bech32. Both are read from the mobile account projection
+// (`@keplr-wallet/stores` account base publishes `bech32Address`/
+// `ethereumHexAddress`).
+const isSelfSendRecipient = ({
+  recipient,
+  isEvm,
+  bech32Address,
+  ethereumHexAddress,
+}: {
+  recipient: string;
+  isEvm: boolean;
+  bech32Address?: string | null;
+  ethereumHexAddress?: string | null;
+}): boolean => {
+  if (recipient.length === 0) {
+    return false;
+  }
+
+  return (
+    (bech32Address != null && recipient === bech32Address.trim()) ||
+    (isEvm &&
+      ethereumHexAddress != null &&
+      recipient.toLowerCase() === ethereumHexAddress.trim().toLowerCase())
+  );
+};
 
 export const SendPhase2: FunctionComponent<{
   sendConfigs: SendConfigs;
@@ -81,6 +109,7 @@ export const SendPhase2: FunctionComponent<{
   >();
 
   const style = useStyle();
+  const intl = useIntl();
 
   const smartNavigation = useSmartNavigation();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
@@ -90,6 +119,7 @@ export const SendPhase2: FunctionComponent<{
     : chainStore.current.chainId;
 
   const account = accountStore.getAccount(chainId);
+  const chain = chainStore.getChain(chainId);
 
   const spendableBalances = queriesStore
     .get(chainId)
@@ -174,7 +204,7 @@ export const SendPhase2: FunctionComponent<{
 
   const decimals = sendConfigs.amountConfig.sendCurrency.coinDecimals;
 
-  const isEvm = chainStore.current.features?.includes("evm") ?? false;
+  const isEvm = chainStore.isEvmOrEthermintLikeChain(chainId);
   const feePrice = sendConfigs.feeConfig.fee;
 
   const usdValue = () => {
@@ -227,6 +257,16 @@ export const SendPhase2: FunctionComponent<{
     sendConfigs.gasConfig.error ??
     sendConfigs.feeConfig.error;
   const txStateIsValid = sendConfigError == null;
+  const recipient = sendConfigs.recipientConfig.recipient?.trim() ?? "";
+  const hasNoRecipientError = sendConfigs.recipientConfig.error == null;
+  const isSelfSend =
+    hasNoRecipientError &&
+    isSelfSendRecipient({
+      recipient,
+      isEvm,
+      bech32Address: account.bech32Address,
+      ethereumHexAddress: account.ethereumHexAddress,
+    });
 
   async function onSubmit() {
     if (!networkIsConnected) {
@@ -266,8 +306,8 @@ export const SendPhase2: FunctionComponent<{
               setTxnHash(Buffer.from(txHash).toString("hex"));
               setOpenModal(true);
               analyticsStore.logEvent("send_txn_broadcasted", {
-                chainId: chainStore.current.chainId,
-                chainName: chainStore.current.chainName,
+                chainId,
+                chainName: chain.chainName,
                 feeType: sendConfigs.feeConfig.feeType,
               });
             },
@@ -292,8 +332,8 @@ export const SendPhase2: FunctionComponent<{
         console.log(e);
         navigation.navigate("Home", {});
         analyticsStore.logEvent("send_txn_broadcasted_fail", {
-          chainId: chainStore.current.chainId,
-          chainName: chainStore.current.chainName,
+          chainId,
+          chainName: chain.chainName,
           feeType: sendConfigs.feeConfig.feeType,
           message: e?.message ?? "",
         });
@@ -385,28 +425,22 @@ export const SendPhase2: FunctionComponent<{
           Transaction fee:
         </Text>
         <View
-          style={
-            [
-              style.flatten([
-                "flex-row",
-                "items-center",
-                "flex-1",
-                "justify-end",
-              ]),
-            ] as ViewStyle
-          }
+          style={style.flatten([
+            "flex-row",
+            "items-center",
+            "flex-1",
+            "justify-end",
+          ])}
         >
           <Text
             numberOfLines={1}
             style={
-              [
-                style.flatten([
-                  "body3",
-                  "color-dark",
-                  "margin-x-6",
-                  "flex-shrink-1",
-                ]),
-              ] as ViewStyle
+              style.flatten([
+                "body3",
+                "color-dark",
+                "margin-x-6",
+                "flex-shrink-1",
+              ]) as TextStyle
             }
           >
             {feePrice?.hideIBCMetadata(true).trim(true).toMetricPrefix(isEvm)}
@@ -452,6 +486,28 @@ export const SendPhase2: FunctionComponent<{
             : sendConfigs.feeConfig.error.message}
         </Text>
       ) : null}
+      {isSelfSend ? (
+        <View
+          style={{
+            marginTop: 8,
+            padding: 12,
+            borderWidth: 1,
+            borderColor: "rgba(255, 193, 7, 0.4)",
+            borderRadius: 8,
+            backgroundColor: "rgba(255, 193, 7, 0.15)",
+          }}
+        >
+          <Text
+            style={style.flatten(["text-caption1", "color-dark"]) as ViewStyle}
+          >
+            {intl.formatMessage({
+              id: "send.self-send-warning",
+              defaultMessage:
+                "You are sending to your own address. Only fees will be deducted.",
+            })}
+          </Text>
+        </View>
+      ) : null}
       <View style={style.flatten(["flex-1"])} />
       <Button
         text="Review Transaction"
@@ -471,7 +527,7 @@ export const SendPhase2: FunctionComponent<{
         disabled={
           !account.isReadyToSendTx ||
           !txStateIsValid ||
-          account.bech32Address == sendConfigs.recipientConfig.recipient
+          activityStore.getPendingTxnTypes[txnTypeKey.send]
         }
         loading={activityStore.getPendingTxnTypes[txnTypeKey.send]}
         onPress={onSubmit}

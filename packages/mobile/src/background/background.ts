@@ -1,4 +1,4 @@
-import { init, ScryptParams } from "@keplr-wallet/background";
+import { init } from "@keplr-wallet/background";
 import {
   RNEnv,
   RNMessageRequesterInternalToUI,
@@ -9,7 +9,8 @@ import scrypt from "react-native-scrypt";
 import { Buffer } from "buffer/";
 
 import TransportBLE from "@ledgerhq/react-native-hw-transport-ble";
-import { getRandomBytesAsync } from "../common";
+import { Platform } from "react-native";
+import { ChainIdHelper } from "@keplr-wallet/cosmos";
 
 import { BACKGROUND_PORT } from "@keplr-wallet/router";
 
@@ -20,11 +21,13 @@ import {
 } from "utils/ledger";
 
 const router = new RNRouterBackground(RNEnv.produceEnv);
+const uiRequester = new RNMessageRequesterInternalToUI();
 
 const { initFn } = init(
   router,
   (prefix: string) => new AsyncKVStore(prefix),
-  new RNMessageRequesterInternalToUI(),
+  uiRequester,
+  uiRequester,
   EmbedChainInfos,
   [
     "https://app.osmosis.zone",
@@ -34,25 +37,10 @@ const { initFn } = init(
     "https://frontier.osmosis.zone",
   ],
   ["https://wallet.keplr.app"],
+  [],
+  {},
+  [],
   CommunityChainInfoRepo,
-  {
-    rng: getRandomBytesAsync,
-    scrypt: async (text: string, params: ScryptParams) => {
-      return Buffer.from(
-        await scrypt(
-          Buffer.from(text).toString("hex"),
-          // Salt is expected to be encoded as Hex
-          params.salt,
-          params.n,
-          params.r,
-          params.p,
-          params.dklen,
-          "hex"
-        ),
-        "hex"
-      );
-    },
-  },
   {
     create: (params: {
       iconRelativeUrl?: string;
@@ -65,6 +53,41 @@ const { initFn } = init(
   () => {
     // TODO
   },
+  "",
+  {
+    commonCrypto: {
+      scrypt: async (text, params) =>
+        Buffer.from(
+          await scrypt(
+            Buffer.from(text).toString("hex"),
+            params.salt,
+            params.n,
+            params.r,
+            params.p,
+            params.dklen,
+            "hex"
+          ),
+          "hex"
+        ),
+    },
+    getDisabledChainIdentifiers: async () => {
+      const legacyConfig = await new AsyncKVStore("store_chain_config").get<{
+        disabledChains: string[];
+      }>("chain_info_in_ui_config");
+      const disabledChains = legacyConfig?.disabledChains;
+      if (Array.isArray(disabledChains)) {
+        return disabledChains;
+      }
+      return EmbedChainInfos.filter((chainInfo) => chainInfo.hideInUI).map(
+        (chainInfo) => ChainIdHelper.parse(chainInfo.chainId).identifier
+      );
+    },
+  },
+  { platform: "mobile", mobileOS: Platform.OS },
+  true,
+  "",
+  undefined,
+  undefined,
   {
     defaultMode: "ble",
     platform: "mobile",
@@ -87,12 +110,9 @@ const { initFn } = init(
         return await TransportBLE.open(deviceId);
       },
     },
-  },
-  {
-    suggestChain: {
-      useMemoryKVStore: true,
-    },
   }
 );
 
-router.listen(BACKGROUND_PORT, initFn);
+void router.listen(BACKGROUND_PORT, initFn).catch((error) => {
+  console.error("Mobile background initialization failed", error);
+});

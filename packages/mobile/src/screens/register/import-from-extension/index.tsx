@@ -79,9 +79,11 @@ export const ImportFromExtensionScreen: FunctionComponent = () => {
         sharedData,
         chainStore.chainInfosInUI.map((chainInfo) => chainInfo.chainId)
       );
+      const firstWallet = imported.KeyRingDatas[0];
+      if (!firstWallet) throw new Error("The export does not contain a wallet");
       analyticsStore.setUserProperties({
         registerType: "qr",
-        accountType: imported.KeyRingDatas[0].type,
+        accountType: firstWallet.type,
       });
 
       analyticsStore.logEvent("register_done_click", {
@@ -91,7 +93,7 @@ export const ImportFromExtensionScreen: FunctionComponent = () => {
       // Undo CameraView's Android status-bar chrome before leaving this screen.
       restoreAndroidStatusBarAfterCamera();
 
-      if (keyRingStore.multiKeyStoreInfo.length > 0) {
+      if (keyRingStore.keyInfos.length > 0) {
         // If already has accounts,
         await registerExportedKeyRingDatas(
           keyRingStore,

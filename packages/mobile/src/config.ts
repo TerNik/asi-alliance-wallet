@@ -10,7 +10,12 @@ import {
 export const EthereumEndpoint =
   "https://mainnet.infura.io/v3/eeb00e81cdb2410098d5a270eff9b341";
 
-export const EmbedChainInfos: ChainInfo[] = [
+type MobileEmbedChainInfo = ChainInfo & {
+  readonly txExplorer?: { readonly name: string; readonly txUrl: string };
+  readonly type?: "testnet";
+};
+
+export const EmbedChainInfos: MobileEmbedChainInfo[] = [
   {
     rpc: "https://rpc-fetchhub.fetch-ai.com",
     rest: "https://rest-fetchhub.fetch-ai.com",

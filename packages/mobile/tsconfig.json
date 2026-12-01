@@ -18,6 +18,14 @@
     /* Skip type checking of declaration files. */
     "baseUrl": ".",
     "paths": {
+      /* Resolve @keplr-wallet/* to the workspace package builds instead of
+         the stale published 0.12.12 copies in packages/mobile/node_modules.
+         Unmatched subpath imports fall back to node_modules resolution. */
+      "@keplr-wallet/background/chains/default-chain": [
+        "../background/build/chains/default-chain"
+      ],
+      "@keplr-wallet/*": ["../*/build"],
+      "react-native-gifted-charts": ["types/gifted-charts.d.ts"],
       "components/*": [
         "src/components/*"
       ],

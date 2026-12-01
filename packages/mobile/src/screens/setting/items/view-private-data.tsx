@@ -15,12 +15,17 @@ export const SettingViewPrivateDataItem: FunctionComponent = () => {
 
   const smartNavigation = useSmartNavigation();
 
+  // Keyring projection: the selected wallet is `selectedKeyInfo`,
+  // and its `type` replaces the removed `keyRingStore.keyRingType`.
+  const selectedKeyInfo = keyRingStore.selectedKeyInfo;
+  const keyRingType = selectedKeyInfo?.type ?? "";
+
   const [isOpenModal, setIsOpenModal] = useState(false);
 
   return (
     <React.Fragment>
       <SettingItem
-        label={getPrivateDataTitle(keyRingStore.keyRingType)}
+        label={getPrivateDataTitle(keyRingType)}
         left={<KeyIconSmall color="#151a1a" />}
         onPress={() => {
           setIsOpenModal(true);
@@ -34,22 +39,22 @@ export const SettingViewPrivateDataItem: FunctionComponent = () => {
         isOpen={isOpenModal}
         close={() => setIsOpenModal(false)}
         title={`Enter your password to view your ${
-          keyRingStore.keyRingType === "mnemonic"
-            ? "mnemonic seed"
-            : "private key"
+          keyRingType === "mnemonic" ? "mnemonic seed" : "private key"
         }`}
         onEnterPassword={async (password) => {
-          const index = keyRingStore.multiKeyStoreInfo.findIndex(
-            (keyStore) => keyStore.selected
+          if (!selectedKeyInfo) {
+            return;
+          }
+
+          const privateData = await keyRingStore.showKeyRing(
+            selectedKeyInfo.id,
+            password
           );
 
-          if (index >= 0) {
-            const privateData = await keyRingStore.showKeyRing(index, password);
-            smartNavigation.navigateSmart("Setting.ViewPrivateData", {
-              privateData,
-              privateDataType: keyRingStore.keyRingType,
-            });
-          }
+          smartNavigation.navigateSmart("Setting.ViewPrivateData", {
+            privateData,
+            privateDataType: keyRingType,
+          });
         }}
       />
     </React.Fragment>

@@ -1,7 +1,7 @@
 import { flow, makeObservable, observable } from "mobx";
 import * as Keychain from "react-native-keychain";
 import { KVStore, toGenerator } from "@keplr-wallet/common";
-import { KeyRingStore } from "@keplr-wallet/stores";
+import { KeyRingStore } from "@keplr-wallet/stores-core";
 import { Platform } from "react-native";
 
 export class KeychainStore {
@@ -49,7 +49,9 @@ export class KeychainStore {
   }
 
   // Used for writing only — no auth prompt so iOS won't challenge during SecItemAdd
-  protected static writeOptions: Keychain.Options = {
+  // (react-native-keychain v10 removed the legacy `Options` alias: write options
+  // are `SetOptions`).
+  protected static writeOptions: Keychain.SetOptions = {
     accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
   };

@@ -1,5 +1,4 @@
 import React, { FunctionComponent, useRef } from "react";
-import { KeyRingStatus } from "@keplr-wallet/background";
 import { NavigationContainer } from "@react-navigation/native";
 import { observer } from "mobx-react-lite";
 import {
@@ -147,9 +146,9 @@ export const AppNavigation: FunctionComponent = observer(() => {
           >
             <Stack.Navigator
               initialRouteName={
-                keyRingStore.status !== KeyRingStatus.UNLOCKED
-                  ? "Unlock"
-                  : "MainTabDrawer"
+                // KeyRingStore status is a string union
+                // ("empty" | "locked" | "unlocked" | "not-loaded").
+                keyRingStore.status !== "unlocked" ? "Unlock" : "MainTabDrawer"
               }
               screenOptions={{
                 headerShown: false,

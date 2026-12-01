@@ -5,7 +5,7 @@ import { RouteProp, useRoute } from "@react-navigation/native";
 import { IconButton } from "components/new/button/icon";
 import { InputCardView } from "components/new/card-view/input-card";
 import { PageWithScrollView } from "components/page";
-import { Text, ViewStyle, View } from "react-native";
+import { StyleSheet, Text, ViewStyle, View } from "react-native";
 import { useStyle } from "styles/index";
 import { EyeIcon } from "components/new/icon/eye";
 import { Button } from "components/button";
@@ -62,9 +62,7 @@ export const CreateAccountScreen: FunctionComponent = () => {
 
   const style = useStyle();
   const { analyticsStore, keyRingStore } = useStore();
-  const defaultAccountName = getNextDefaultAccountName(
-    keyRingStore.multiKeyStoreInfo
-  );
+  const defaultAccountName = getNextDefaultAccountName(keyRingStore.keyInfos);
 
   const {
     control,
@@ -211,7 +209,7 @@ export const CreateAccountScreen: FunctionComponent = () => {
         rules={{
           required: "Name is required",
           validate: (value: string) =>
-            validateAccountName(value, keyRingStore.multiKeyStoreInfo, mode),
+            validateAccountName(value, keyRingStore.keyInfos, mode),
         }}
         render={({ field: { onChange, onBlur, value, ref } }) => {
           return (
@@ -468,17 +466,15 @@ export const CreateAccountScreen: FunctionComponent = () => {
         </View>
       ) : null}
       <Button
-        containerStyle={
-          [
-            style.flatten([
-              "margin-y-18",
-              "background-color-dark",
-              "color-white",
-              "border-radius-32",
-            ]),
-            { opacity: isNetworkSelectionRequired ? 0.8 : 1 },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "margin-y-18",
+            "background-color-dark",
+            "color-white",
+            "border-radius-32",
+          ]),
+          { opacity: isNetworkSelectionRequired ? 0.8 : 1 },
+        ])}
         textStyle={style.flatten(["color-white"]) as ViewStyle}
         text="Confirm"
         size="large"

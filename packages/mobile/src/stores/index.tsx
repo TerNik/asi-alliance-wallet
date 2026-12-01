@@ -1,6 +1,7 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 
 import { createRootStore, RootStore } from "./root";
+import { startMobileNetworkSurfacesSync } from "utils/network-surfaces-sync";
 
 const storeContext = React.createContext<RootStore | null>(null);
 
@@ -12,7 +13,9 @@ const storeContext = React.createContext<RootStore | null>(null);
  */
 let rootStore: RootStore | undefined;
 
-export const StoreProvider: FunctionComponent = ({ children }) => {
+export const StoreProvider: FunctionComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
   const [stores] = useState(() => {
     if (rootStore) {
       return rootStore;
@@ -27,7 +30,12 @@ export const StoreProvider: FunctionComponent = ({ children }) => {
       // Check the comment of `_isAndroidActivityKilled` field on `WalletConnectStore`
       stores.walletConnectStore.onAndroidActivityKilled();
     };
-  }, []);
+  }, [stores]);
+
+  // Subscribe sync, catch-up async — unsubscribe available immediately on remount.
+  useEffect(() => {
+    return startMobileNetworkSurfacesSync(stores.chainStore);
+  }, [stores]);
 
   return (
     <storeContext.Provider value={stores}>{children}</storeContext.Provider>

@@ -1,5 +1,5 @@
 import WalletConnect from "@walletconnect/client";
-import { KeyRingStore, PermissionStore } from "@keplr-wallet/stores";
+import { KeyRingStore, PermissionStore } from "@keplr-wallet/stores-core";
 import {
   action,
   autorun,
@@ -13,11 +13,12 @@ import { Keplr } from "@keplr-wallet/provider";
 import { Buffer } from "buffer/";
 import { KVStore } from "@keplr-wallet/common";
 import { WCMessageRequester } from "./msg-requester";
-import { RNRouterBackground } from "../../router";
+import { RNMessageRequesterInternal, RNRouterBackground } from "../../router";
 import {
+  ClearOriginPermissionMsg,
   getBasicAccessPermissionType,
-  KeyRingStatus,
 } from "@keplr-wallet/background";
+import { BACKGROUND_PORT } from "@keplr-wallet/router";
 import { computedFn } from "mobx-utils";
 import { Key } from "@keplr-wallet/types";
 import { AppState, Linking } from "react-native";
@@ -123,10 +124,10 @@ export abstract class WalletConnectManager {
       });
     }
 
-    if (this.keyRingStore.status !== KeyRingStatus.UNLOCKED) {
+    if (this.keyRingStore.status !== "unlocked") {
       await new Promise<void>((resolve) => {
         const disposer = autorun(() => {
-          if (this.keyRingStore.status === KeyRingStatus.UNLOCKED) {
+          if (this.keyRingStore.status === "unlocked") {
             resolve();
             if (disposer) {
               disposer();
@@ -715,12 +716,11 @@ export class WalletConnectStore extends WalletConnectManager {
       })
     );
 
-    for (const chainInfo of this.chainStore.chainInfos) {
-      await this.permissionStore
-        .getBasicAccessInfo(chainInfo.chainId)
-        .removeOrigin(
-          WCMessageRequester.getVirtualSessionURL(client.session.key)
-        );
-    }
+    await new RNMessageRequesterInternal().sendMessage(
+      BACKGROUND_PORT,
+      new ClearOriginPermissionMsg(
+        WCMessageRequester.getVirtualSessionURL(client.session.key)
+      )
+    );
   }
 }

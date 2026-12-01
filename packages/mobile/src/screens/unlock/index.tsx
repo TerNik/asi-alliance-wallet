@@ -24,7 +24,6 @@ import delay from "delay";
 import { useStore } from "stores/index";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { KeyRingStatus } from "@keplr-wallet/background";
 import { KeychainStore } from "stores/keychain";
 import { IAccountStore } from "@keplr-wallet/stores";
 import { autorun } from "mobx";
@@ -182,9 +181,7 @@ export const UnlockScreen: FunctionComponent = observer(() => {
 
   const autoBiometryStatus = useAutoBiomtric(
     keychainStore,
-    keyRingStore.status === KeyRingStatus.LOCKED &&
-      isAppActive &&
-      launchCoverGone,
+    keyRingStore.status === "locked" && isAppActive && launchCoverGone,
     (isLoading) => {
       setIsBiometricLoading(isLoading);
     },
@@ -211,7 +208,7 @@ export const UnlockScreen: FunctionComponent = observer(() => {
   }, [autoBiometryStatus, navigation]);
 
   useEffect(() => {
-    if (Platform.OS === "ios" && keyRingStore.status === KeyRingStatus.LOCKED) {
+    if (Platform.OS === "ios" && keyRingStore.status === "locked") {
       hideSplashScreen();
     }
   }, [keyRingStore.status]);
@@ -317,10 +314,7 @@ export const UnlockScreen: FunctionComponent = observer(() => {
   useEffect(() => {
     // If the keyring is empty,
     // route to the register screen.
-    if (
-      !routeToRegisterOnce.current &&
-      keyRingStore.status === KeyRingStatus.EMPTY
-    ) {
+    if (!routeToRegisterOnce.current && keyRingStore.status === "empty") {
       (async () => {
         routeToRegisterOnce.current = true;
         navigation.dispatch(
@@ -336,7 +330,7 @@ export const UnlockScreen: FunctionComponent = observer(() => {
   }, [keyRingStore.status, navigation]);
 
   useEffect(() => {
-    if (keyRingStore.status === KeyRingStatus.UNLOCKED) {
+    if (keyRingStore.status === "unlocked") {
       if (biometricNeedsReset.current) {
         biometricNeedsReset.current = false;
         const biometryLabel =
@@ -373,9 +367,7 @@ export const UnlockScreen: FunctionComponent = observer(() => {
     }
   }, [keyRingStore.status, navigateToHome, keychainStore, password]);
 
-  if (
-    [KeyRingStatus.EMPTY, KeyRingStatus.NOTLOADED].includes(keyRingStore.status)
-  ) {
+  if (["empty", "not-loaded"].includes(keyRingStore.status)) {
     if (Platform.OS === "ios") {
       return null;
     }

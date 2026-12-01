@@ -33,16 +33,18 @@ export const DeleteWalletScreen: FunctionComponent = () => {
 
   const [isLoading, setIsLoading] = useState(false);
 
-  const showPrivateData = canShowPrivateData(keyRingStore.keyRingType);
+  // Keyring projection: the selected wallet and its type come from
+  // `selectedKeyInfo` (the removed `keyRingType` / `multiKeyStoreInfo`).
+  const selectedKeyInfo = keyRingStore.selectedKeyInfo;
+  const keyRingType = selectedKeyInfo?.type ?? "";
+
+  const showPrivateData = canShowPrivateData(keyRingType);
 
   const submitPassword = async () => {
     setIsLoading(true);
-    const index = keyRingStore.multiKeyStoreInfo.findIndex(
-      (keyStore) => keyStore.selected
-    );
     try {
-      if (index >= 0) {
-        await keyRingStore.showKeyRing(index, password);
+      if (selectedKeyInfo) {
+        await keyRingStore.showKeyRing(selectedKeyInfo.id, password);
         setIsInvalidPassword(false);
         setConfirmModal(true);
       }
@@ -160,22 +162,22 @@ export const DeleteWalletScreen: FunctionComponent = () => {
         isOpen={isOpenModal}
         close={() => setIsOpenModal(false)}
         title={`Enter your password to view your ${
-          keyRingStore.keyRingType === "mnemonic"
-            ? "mnemonic seed"
-            : "private key"
+          keyRingType === "mnemonic" ? "mnemonic seed" : "private key"
         }`}
         onEnterPassword={async (password) => {
-          const index = keyRingStore.multiKeyStoreInfo.findIndex(
-            (keyStore) => keyStore.selected
+          if (!selectedKeyInfo) {
+            return;
+          }
+
+          const privateData = await keyRingStore.showKeyRing(
+            selectedKeyInfo.id,
+            password
           );
 
-          if (index >= 0) {
-            const privateData = await keyRingStore.showKeyRing(index, password);
-            smartNavigation.navigateSmart("Setting.ViewPrivateData", {
-              privateData,
-              privateDataType: keyRingStore.keyRingType,
-            });
-          }
+          smartNavigation.navigateSmart("Setting.ViewPrivateData", {
+            privateData,
+            privateDataType: keyRingType,
+          });
         }}
       />
       <ConfirmCardModel
@@ -185,13 +187,10 @@ export const DeleteWalletScreen: FunctionComponent = () => {
         subtitle={"Are you sure you want to delete this wallet?"}
         select={async (confirm: boolean) => {
           if (confirm) {
-            const index = keyRingStore.multiKeyStoreInfo.findIndex(
-              (keyStore) => keyStore.selected
-            );
             try {
-              if (index >= 0) {
-                await keyRingStore.deleteKeyRing(index, password);
-                if (keyRingStore.multiKeyStoreInfo.length === 0) {
+              if (selectedKeyInfo) {
+                await keyRingStore.deleteKeyRing(selectedKeyInfo.id, password);
+                if (keyRingStore.keyInfos.length === 0) {
                   await keychainStore.reset();
                   navigation.reset({
                     index: 0,

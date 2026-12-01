@@ -1,6 +1,8 @@
 import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { useStyle } from "styles/index";
 import {
+  TextStyle,
+  StyleSheet,
   Platform,
   RefreshControl,
   ScrollView,
@@ -218,12 +220,10 @@ export const StakingDashboardScreen: FunctionComponent = observer(() => {
             subtitle={
               "Stake your assets to earn rewards and\ncontribute to maintaining the networks"
             }
-            titleStyle={
-              [
-                style.flatten(["h3", "font-normal"]),
-                { marginTop: 3 },
-              ] as ViewStyle
-            }
+            titleStyle={StyleSheet.flatten<TextStyle>([
+              style.flatten(["h3", "font-normal"]),
+              { marginTop: 3 },
+            ])}
             subtitleStyle={
               style.flatten(["body3", "color-gray-300"]) as ViewStyle
             }
